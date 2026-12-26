@@ -1,0 +1,69 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TETRIS BATTLE ONLINE - Googleログイン</title>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="firebase-config.js"></script>
+</head>
+<body>
+  <h2>TETRIS BATTLE ONLINE</h2>
+  <p id="status">Googleログインを準備しています...</p>
+  <button id="login" disabled>Googleでログイン</button>
+
+  <script>
+    const statusText = document.getElementById('status');
+    const loginButton = document.getElementById('login');
+
+    const params = new URLSearchParams(location.search);
+    const nonce = params.get('nonce');
+
+    if (!nonce || !window.tetrisFirebaseAuth) {
+      statusText.textContent = '認証の準備に失敗しました。ゲーム画面から開き直してください。';
+    } else {
+      loginButton.disabled = false;
+      statusText.textContent = 'ボタンを押してGoogleログインしてください。';
+    }
+
+    loginButton.addEventListener('click', async () => {
+      loginButton.disabled = true;
+      statusText.textContent = 'Googleログイン中...';
+
+      try {
+        const auth = window.tetrisFirebaseAuth;
+        const provider = new firebase.auth.GoogleAuthProvider();
+        const result = await auth.signInWithPopup(provider);
+        const user = result.user;
+
+        if (!user) throw new Error('ユーザー情報を取得できませんでした');
+
+        const idToken = await user.getIdToken(true);
+
+        if (!window.opener || window.opener.closed) {
+          throw new Error('ゲーム画面との接続がありません。');
+        }
+
+        window.opener.postMessage({
+          type: 'TETRIS_AUTH_SUCCESS',
+          nonce,
+          idToken,
+          profile: {
+            uid: user.uid,
+            displayName: user.displayName || 'プレイヤー',
+            email: user.email || ''
+          }
+        }, '*');
+
+        statusText.textContent = 'ログイン成功！ゲーム画面に戻ってください。';
+      } catch (error) {
+        console.error('Googleログインエラー:', error);
+        statusText.textContent = 'ログインに失敗しました: ' + error.message;
+        loginButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
