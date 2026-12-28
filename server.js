@@ -93,8 +93,19 @@ wss.on('connection',ws=>{
   removePlayer(ws,false);removeFromQueue(ws);
   const mode=String(msg.mode||'');if(!['ranked','free'].includes(mode))return send(ws,{type:'error',message:'対戦モードが不正です。'});
   let uid=null;
-  try{uid=await authenticate(msg);}catch(e){return send(ws,{type:'error',message:e.message||'Googleログインを確認できません。'});} if(!uid)return;
-  const profile=getProfile(uid,msg.name);send(ws,{type:'profile',profile:{name:profile.name,rating:profile.rating,wins:profile.wins,losses:profile.losses,games:profile.games}});send(ws,{type:'leaderboard',...leaderboard(uid)});
+  // ランク対戦は本人確認必須。フリーマッチは未ログインでも参加可能にする。
+  if(mode==='ranked'){
+   try{uid=await authenticate(msg);}catch(e){return send(ws,{type:'error',message:e.message||'Googleログインを確認できません。'});}
+   if(!uid)return;
+  }else if(msg.idToken){
+   // フリーマッチでログイン済みの場合はプロフィールも連携する（認証失敗時も匿名参加は許可）。
+   try{uid=await authenticate(msg);}catch(_){uid=null;}
+  }
+  if(uid){
+   const profile=getProfile(uid,msg.name);
+   send(ws,{type:'profile',profile:{name:profile.name,rating:profile.rating,wins:profile.wins,losses:profile.losses,games:profile.games}});
+   send(ws,{type:'leaderboard',...leaderboard(uid)});
+  }
   ws.uid=uid;ws.name=cleanName(msg.name,'プレイヤー');ws.queueMode=mode;
   const entry={ws,uid,name:ws.name,queuedAt:Date.now(),rating:uid?getProfile(uid,ws.name).rating:1000};
   const q=queues[mode];let matchIndex=-1;
